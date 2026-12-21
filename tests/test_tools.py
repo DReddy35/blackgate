@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from blackgate.sandbox import truncate_output
+from blackgate.tools import truncate_output
 
 
 def test_short_text_is_unchanged() -> None:

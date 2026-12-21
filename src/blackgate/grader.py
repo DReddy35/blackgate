@@ -1,5 +1,9 @@
 """Grading: check the agent's patch in a separate, clean container.
 
+Inspect keeps one container for the whole run, so it can't provide a clean one for grading.
+This module therefore talks to Docker directly and must not import Inspect. That also lets
+it grade any saved patch with no model involved.
+
 The agent never grades itself, and never sees the hidden tests. Grading:
 
 1. Start a clean container from the task image at ``base_commit``.

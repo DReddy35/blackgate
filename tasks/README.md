@@ -29,6 +29,7 @@ timeout_seconds: 600         # optional, default 600
 ## Rules
 
 - The image must run with `--network=none`: bake every dependency in at build time.
+- Strip agent instruction files (`CLAUDE.md`, `AGENTS.md`) from the image. They can leak the answer, and they are written for one model.
 - Laravel tasks use SQLite or an in-memory database inside the image.
 - SWE-bench Verified tasks use the benchmark's official pre-built images instead of a `Dockerfile` built by hand.
 - `hidden_tests/` is copied in only by the grader, in a clean container, after the agent's patch is applied.

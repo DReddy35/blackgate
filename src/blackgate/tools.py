@@ -3,13 +3,16 @@
 Every model gets exactly these tools with exactly these schemas, so differences in
 results come from the model, not from the tools it was given. Listing, searching, diffs
 and deletes go through ``run_command``.
+
+Inspect runs the agent. These definitions will be wrapped as custom Inspect tools, not
+swapped for its built-in ones, so the set stays the same for every model.
 """
 
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from blackgate.models import ToolCall, ToolErrorKind, ToolName, ToolResult
+from blackgate.models import ToolErrorKind, ToolName
 
 
 class ToolDefinition(BaseModel):
@@ -95,10 +98,35 @@ class ToolExecutionError(ToolError):
     kind: ToolErrorKind = "execution"
 
 
-def execute_tool(call: ToolCall) -> ToolResult:
-    """Run one tool call in the sandbox and return its result.
+_TRUNCATION_MARKER = "\n[... {cut} characters truncated ...]\n"
 
-    Not implemented yet: this needs the sandbox. Errors will be caught and returned as a
-    ``ToolResult`` with ``error`` set, so the model sees them and the run continues.
+
+def truncate_output(text: str, max_chars: int) -> tuple[str, bool]:
+    """Keep the head and tail of ``text`` so the total is at most ``max_chars``.
+
+    Returns the (possibly shortened) text and whether anything was cut.
+
+    Command output often has the useful parts at both ends: what ran at the start, and
+    the error or summary at the end. So instead of cutting the end off, we keep the
+    first half and the last half of the allowed length and put a marker in the middle
+    saying how many characters were dropped. The marker counts towards ``max_chars``.
     """
-    raise NotImplementedError
+    if max_chars <= 0:
+        raise ValueError(f"max_chars must be positive, got {max_chars}")
+    if len(text) <= max_chars:
+        return text, False
+
+    # Leave room for the longest marker we could need. The number of characters cut is
+    # always less than len(text), so a marker built with len(text) is never shorter
+    # than the real one. This can leave the result a character or two under the limit,
+    # but never over it.
+    room_for_marker = len(_TRUNCATION_MARKER.format(cut=len(text)))
+    keep = max_chars - room_for_marker
+    if keep <= 0:
+        # The limit is too small to fit the marker: just keep the start.
+        return text[:max_chars], True
+
+    head = keep // 2
+    tail = keep - head  # at least 1, because keep >= 1
+    marker = _TRUNCATION_MARKER.format(cut=len(text) - keep)
+    return text[:head] + marker + text[-tail:], True
