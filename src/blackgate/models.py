@@ -7,15 +7,21 @@ silently ignored.
 """
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 # Defaults from the v0.1 design. Change them here, not at call sites.
 DEFAULT_MAX_STEPS = 30
 DEFAULT_TIMEOUT_SECONDS = 600
 DEFAULT_MEMORY_LIMIT = "4g"
 DEFAULT_MAX_OUTPUT_CHARS = 8000
+
+GitSha = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
+"""A full Git SHA. A short one can't be compared for equality with ``git rev-parse HEAD``."""
+
+ImageId = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+"""A Docker image ID. Unlike a tag, it can't be moved to a different image."""
 
 ToolName = Literal["read_file", "edit_file", "create_file", "run_command", "finish"]
 """The five tools every model gets. No model gets more or fewer."""
@@ -46,7 +52,26 @@ class TaskSpec(StrictModel):
     difficulty: Literal["easy", "medium", "hard"]
     type: str = Field(description="Kind of task, e.g. 'bug'.")
     image: str = Field(description="Pre-built Docker image with dependencies baked in.")
-    base_commit: str
+    image_id: ImageId | None = Field(
+        default=None,
+        description="ID of the frozen image, as `docker image inspect` reports it. None until "
+        "the image has been built and checked.",
+    )
+    platform: str | None = Field(
+        default=None, description="Platform the image was built for, e.g. 'linux/arm64'."
+    )
+    source_commit: GitSha | None = Field(
+        default=None,
+        description="Commit in the original repo the task was exported from. For the record "
+        "only: when the image has its own history, this commit doesn't exist inside it.",
+    )
+    base_commit: GitSha = Field(
+        description="The commit checked out in the image. Diffs are taken from it and patches "
+        "are applied to it."
+    )
+    base_tree: GitSha | None = Field(
+        default=None, description="Git tree of `base_commit`: the identity of the files alone."
+    )
     test_cmd: str
     test_paths: list[str] = Field(
         description="Test files and folders. The agent's changes to these are discarded "
