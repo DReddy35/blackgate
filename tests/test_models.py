@@ -23,7 +23,7 @@ language: php
 difficulty: medium
 type: bug
 image: blackgate/own-001:latest
-base_commit: 3f2a1b9
+base_commit: 3f2a1b9c0d4e5f60718293a4b5c6d7e8f9012345
 test_cmd: php artisan test
 test_paths:
   - tests/
@@ -70,6 +70,42 @@ def test_task_spec_loads_from_yaml() -> None:
 def test_task_spec_rejects_unknown_fields() -> None:
     data: dict[str, Any] = yaml.safe_load(TASK_YAML)
     data["hiden_tests"] = "typo"
+    with pytest.raises(ValidationError):
+        TaskSpec.model_validate(data)
+
+
+def test_task_spec_identities_are_optional_until_the_image_is_built() -> None:
+    task = TaskSpec.model_validate(yaml.safe_load(TASK_YAML))
+    assert (task.image_id, task.platform, task.source_commit, task.base_tree) == (None,) * 4
+
+
+def test_task_spec_keeps_source_and_base_commits_apart() -> None:
+    data: dict[str, Any] = yaml.safe_load(TASK_YAML)
+    data |= {
+        "image_id": "sha256:" + "a" * 64,
+        "platform": "linux/arm64",
+        "source_commit": "b" * 40,
+        "base_tree": "c" * 40,
+    }
+    task = TaskSpec.model_validate(data)
+    assert task.source_commit == "b" * 40
+    assert task.base_commit == data["base_commit"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("base_commit", "3f2a1b9"),
+        ("base_commit", "main"),
+        ("source_commit", "3f2a1b9"),
+        ("base_tree", "3f2a1b9"),
+        ("image_id", "blackgate/own-001:latest"),
+        ("image_id", "a" * 64),
+    ],
+)
+def test_task_spec_rejects_ambiguous_identities(field: str, value: str) -> None:
+    data: dict[str, Any] = yaml.safe_load(TASK_YAML)
+    data[field] = value
     with pytest.raises(ValidationError):
         TaskSpec.model_validate(data)
 
